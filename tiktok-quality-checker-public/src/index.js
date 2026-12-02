@@ -145,7 +145,7 @@ async function resolveVideo(inputUrl){
 }
 async function checkTikTok(inputUrl){
   let u;try{u=new URL(inputUrl);}catch{throw new Error('Enter a valid TikTok URL.');}
-  if(!/(^|\\.)tiktok\\.com$/i.test(u.hostname)||u.protocol!=='https:')throw new Error('Only HTTPS TikTok links are supported.');
+  if(!/(^|\.)tiktok\.com$/i.test(u.hostname)||u.protocol!=='https:')throw new Error('Only HTTPS TikTok links are supported.');
   const resolved=await resolveVideo(u.href);
   progress('inspect','Inspecting media…','Video link resolved. Preparing the MP4 metadata check…');
   const report=await inspectMedia(resolved.mediaUrl,resolved.size);
