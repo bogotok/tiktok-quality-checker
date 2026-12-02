@@ -246,7 +246,8 @@ async function resolveVideo(inputUrl){
   const providers=[
     {name:'TikWM',run:resolveWithTikwm},
     {name:'DrummerDuck',run:resolveWithDrummerDuck},
-    {name:'Tdown',run:resolveWithTdown},\n    {name:'TikTok embed',run:resolveWithTikTokEmbed},
+    {name:'Tdown',run:resolveWithTdown},
+    {name:'TikTok embed',run:resolveWithTikTokEmbed},
     {name:'TiklyDown',run:resolveWithTiklyDown},
     {name:'DLPanda',run:resolveWithDlpanda},
     {name:'MusicalDown',run:resolveWithMusicalDown},
@@ -257,7 +258,7 @@ async function resolveVideo(inputUrl){
   for(const provider of providers){
     try{return await provider.run(inputUrl);}
     catch(e){
-      const message=String(e?.message||e||'Unknown resolver error').replaceAll('\\r',' ').replaceAll('\\n',' ').slice(0,150);
+      const message=String(e?.message||e||'Unknown resolver error').split(String.fromCharCode(13)).join(' ').split(String.fromCharCode(10)).join(' ').slice(0,150);
       failures.push({name:provider.name,message});
       if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
     }
@@ -265,7 +266,8 @@ async function resolveVideo(inputUrl){
   const rateLimited=failures.filter(x=>/rate.?limit|429|too many requests|quota/i.test(x.message));
   const unavailable=failures.find(x=>/\b(NOT_FOUND|PROTECTED)\b/i.test(x.message));
   const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
-  if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}\n  if(rateLimited.length===providers.length){
+  if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}
+  if(rateLimited.length===providers.length){
     throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
   }
   throw new Error(`Could not obtain a playable video from ${providers.length} resolvers. This does not confirm that the post is private or deleted. Try again later. Details: ${detail}`);
