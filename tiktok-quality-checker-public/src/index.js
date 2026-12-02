@@ -106,11 +106,11 @@ async function resolveWithDrummerDuck(inputUrl){
   const endpoint='https://download-tktk-video.drummerduck.com/api/extract?url='+encodeURIComponent(inputUrl);
   const res=await resolverFetch(endpoint,{headers:{'Accept':'application/json'}});
   const raw=await res.text();let json;try{json=JSON.parse(raw);}catch{throw new Error('Backup 1 returned an unreadable response.');}
-  if(!res.ok||json?.ok===false)throw new Error(json?.error||json?.message||`Backup 1 returned HTTP ${res.status}.`);
+  if(!res.ok||json?.ok===false){const err=json?.error;const message=typeof err==='string'?err:(err?.message||err?.code||json?.message||`Backup 1 returned HTTP ${res.status}.`);throw new Error(message);}
   const media=Array.isArray(json?.data?.media)?json.data.media:[];
   const video=media.find(x=>x?.type==='video')||media[0];
   const variants=Array.isArray(video?.variants)?video.variants:[];
-  const score=x=>Number(x.width||0)*Number(x.height||0)||parseInt(String(x.quality||'').match(/\\d+/)?.[0]||'0',10);
+  const score=x=>Number(x.width||0)*Number(x.height||0)||parseInt(String(x.quality||'').match(/\d+/)?.[0]||'0',10);
   const ranked=variants.filter(x=>x?.url||x?.download_url).sort((a,b)=>score(b)-score(a));
   const chosen=ranked[0];
   const mediaUrl=chosen?.url||chosen?.download_url||video?.url;
@@ -139,7 +139,7 @@ async function resolveWithTiklyDown(inputUrl) {
   const endpoint='https://api.tiklydown.eu.org/api/download?url='+encodeURIComponent(inputUrl);
   const res=await resolverFetch(endpoint,{headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0'}},12000);
   const raw=await res.text();let data;try{data=JSON.parse(raw);}catch{data=null;}
-  if(!res.ok)throw new Error(`TiklyDown HTTP \${res.status}`);
+  if(!res.ok)throw new Error(`TiklyDown HTTP ${res.status}`);
   const video=data?.video||{};
   const mediaUrl=video.noWatermark||video.watermark||video.play;
   if(!mediaUrl)throw new Error(data?.message||'TiklyDown returned no video URL.');
@@ -148,7 +148,7 @@ async function resolveWithTiklyDown(inputUrl) {
 async function resolveWithDlpanda(inputUrl) {
   const res=await resolverFetch('https://dlpanda.com/wp-json/aio-dl/video-data/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json','User-Agent':'Mozilla/5.0'},body:new URLSearchParams({url:inputUrl})},12000);
   const raw=await res.text();
-  if(!res.ok)throw new Error(`DLPanda HTTP \${res.status}`);
+  if(!res.ok)throw new Error(`DLPanda HTTP ${res.status}`);
   let mediaUrl='';
   try {
     const data=JSON.parse(raw);
@@ -168,13 +168,13 @@ async function resolveWithMusicalDown(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://musicaldown.com/en'};
   const home=await resolverFetch('https://musicaldown.com/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`MusicalDown homepage HTTP \${home.status}`);
+  if(!home.ok)throw new Error(`MusicalDown homepage HTTP ${home.status}`);
   const token=homeHtml.match(/name="token"\s+value="([^"]+)"/i)?.[1];
   const form=new URLSearchParams({link:inputUrl,locale:'en'});
   if(token)form.set('token',token);
   const res=await resolverFetch('https://musicaldown.com/download',{method:'POST',headers,body:form},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`MusicalDown HTTP \${res.status}`);
+  if(!res.ok)throw new Error(`MusicalDown HTTP ${res.status}`);
   const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*(?:Download\s+)?HD/i,/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Download(?:\s+Video)?(?:\s+\[No\s*Watermark\])?</i]);
   if(!mediaUrl)throw new Error('MusicalDown returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'MusicalDown'};
@@ -183,12 +183,12 @@ async function resolveWithSnapTik(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://snaptik.app/en'};
   const home=await resolverFetch('https://snaptik.app/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`SnapTik homepage HTTP \${home.status}`);
+  if(!home.ok)throw new Error(`SnapTik homepage HTTP ${home.status}`);
   const token=homeHtml.match(/name="token"\s+value="([^"]+)"/i)?.[1];
   if(!token)throw new Error('SnapTik token was not present.');
   const res=await resolverFetch('https://snaptik.app/abc',{method:'POST',headers,body:new URLSearchParams({url:inputUrl,lang:'en',token})},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`SnapTik HTTP \${res.status}`);
+  if(!res.ok)throw new Error(`SnapTik HTTP ${res.status}`);
   const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Download/i]);
   if(!mediaUrl)throw new Error('SnapTik returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'SnapTik'};
@@ -197,15 +197,50 @@ async function resolveWithSsstik(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://ssstik.io/en'};
   const home=await resolverFetch('https://ssstik.io/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`SSSTik homepage HTTP \${home.status}`);
+  if(!home.ok)throw new Error(`SSSTik homepage HTTP ${home.status}`);
   const token=homeHtml.match(/name="tt"\s+value="([^"]+)"/i)?.[1];
   if(!token)throw new Error('SSSTik token was not present.');
   const res=await resolverFetch('https://ssstik.io/abc?url=dl',{method:'POST',headers,body:new URLSearchParams({id:inputUrl,locale:'en',tt:token})},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`SSSTik HTTP \${res.status}`);
+  if(!res.ok)throw new Error(`SSSTik HTTP ${res.status}`);
   const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*id="hd_download"/i,/<a[^>]+href="(https:[^"]+)"[^>]*class="[^"]*without_watermark[^"]*"/i]);
   if(!mediaUrl)throw new Error('SSSTik returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'SSSTik'};
+}
+
+
+async function resolveWithTikTokEmbed(inputUrl) {
+  const canonical = await resolverFetch(inputUrl,{headers:{'Accept':'text/html,application/xhtml+xml','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
+  const finalUrl = canonical.url || inputUrl;
+  try{await canonical.body?.cancel();}catch{}
+  const id = finalUrl.match(/\/video\/(\d+)/)?.[1] || inputUrl.match(/\/video\/(\d+)/)?.[1];
+  if(!id)throw new Error('TikTok video ID could not be read from the link.');
+  const res = await resolverFetch('https://www.tiktok.com/embed/v2/'+id,{headers:{'Accept':'text/html','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
+  const html = await res.text();
+  if(!res.ok)throw new Error('TikTok embed returned HTTP '+res.status+'.');
+  const candidates=[];
+  const add=value=>{if(typeof value!=='string')return;const decoded=value.replaceAll('\\/','/').replaceAll('\\u002F','/').replaceAll('\\u0026','&').replaceAll('&amp;','&');if(/^https?:\/\//i.test(decoded))candidates.push(decoded);};
+  const walk=(value,depth=0)=>{
+    if(!value||depth>18)return;
+    if(typeof value==='string'){
+      if((value.startsWith('{')||value.startsWith('['))&&value.length<800000){try{walk(JSON.parse(value),depth+1);}catch{}}
+      return;
+    }
+    if(Array.isArray(value)){for(const item of value)walk(item,depth+1);return;}
+    if(typeof value==='object'){
+      for(const [key,item] of Object.entries(value)){
+        if(/^(playAddr|downloadAddr|play_addr|download_addr|src)$/i.test(key))add(item);
+        walk(item,depth+1);
+      }
+    }
+  };
+  const scripts=[...html.matchAll(/<script[^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for(const match of scripts){if(/REHYDRATION|SIGI_STATE|NEXT_DATA|__NEXT_DATA__/i.test(match[1]))walk(match[2]);}
+  for(const match of html.matchAll(/<video[^>]+src=["']([^"']+)["']/gi))add(match[1]);
+  for(const match of html.matchAll(/<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']/gi))add(match[1]);
+  const mediaUrl=candidates.find(x=>/tiktokcdn|byteoversea|ibytedtos|muscdn/i.test(x))||candidates[0];
+  if(!mediaUrl)throw new Error('TikTok embed did not expose a playable video URL.');
+  return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'TikTok embed'};
 }
 
 async function resolveVideo(inputUrl){
@@ -213,6 +248,7 @@ async function resolveVideo(inputUrl){
     {name:'TikWM',run:resolveWithTikwm},
     {name:'DrummerDuck',run:resolveWithDrummerDuck},
     {name:'Tdown',run:resolveWithTdown},
+    {name:'TikTok embed',run:resolveWithTikTokEmbed},
     {name:'TiklyDown',run:resolveWithTiklyDown},
     {name:'DLPanda',run:resolveWithDlpanda},
     {name:'MusicalDown',run:resolveWithMusicalDown},
@@ -223,17 +259,19 @@ async function resolveVideo(inputUrl){
   for(const provider of providers){
     try{return await provider.run(inputUrl);}
     catch(e){
-      const message=String(e?.message||e||'Unknown resolver error').replace(/[\\r\\n]+/g,' ').slice(0,150);
+      const message=String(e?.message||e||'Unknown resolver error').split(String.fromCharCode(13)).join(' ').split(String.fromCharCode(10)).join(' ').slice(0,150);
       failures.push({name:provider.name,message});
       if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
     }
   }
-  const rateLimited=failures.filter(x=>/rate.?limit|429|too many requests|quota/i.test(x.message));
+  const rateLimited=failures.filter(x=>/rate.?limit|api limit|daily limit|429|too many requests|quota|requests per day/i.test(x.message));
+  const unavailable=failures.find(x=>/\b(NOT_FOUND|PROTECTED)\b/i.test(x.message));
   const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
+  if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}
   if(rateLimited.length===providers.length){
     throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
   }
-  throw new Error(`All ${providers.length} TikTok resolvers failed. The post may be private, deleted, restricted, or temporarily unavailable. Details: ${detail}`);
+  throw new Error(`Could not obtain a playable video from ${providers.length} resolvers. This does not confirm that the post is private or deleted. Try again later. Details: ${detail}`);
 }
 async function checkTikTok(inputUrl){
   let u;try{u=new URL(inputUrl);}catch{throw new Error('Enter a valid TikTok URL.');}
