@@ -212,13 +212,13 @@ async function resolveWithSsstik(inputUrl) {
 async function resolveWithTikTokEmbed(inputUrl) {
   const canonical = await resolverFetch(inputUrl,{headers:{'Accept':'text/html,application/xhtml+xml','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
   const finalUrl = canonical.url || inputUrl;
-  const id = finalUrl.match(/\\/video\\/(\\d+)/)?.[1] || inputUrl.match(/\\/video\\/(\\d+)/)?.[1];
+  const id = finalUrl.match(/\/video\/(\d+)/)?.[1] || inputUrl.match(/\/video\/(\d+)/)?.[1];
   if(!id)throw new Error('TikTok video ID could not be read from the link.');
   const res = await resolverFetch('https://www.tiktok.com/embed/v2/'+id,{headers:{'Accept':'text/html','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
   const html = await res.text();
   if(!res.ok)throw new Error('TikTok embed returned HTTP '+res.status+'.');
   const candidates=[];
-  const add=value=>{if(typeof value==='string'&&/^https?:\\/\\//i.test(value))candidates.push(value.replaceAll('\\\\u002F','/').replaceAll('\\\\u0026','&').replaceAll('&amp;','&'));};
+  const add=value=>{if(typeof value==='string'&&/^https?:\/\//i.test(value))candidates.push(value.replaceAll('\\u002F','/').replaceAll('\\u0026','&').replaceAll('&amp;','&'));};
   const walk=(value,depth=0)=>{
     if(!value||depth>18)return;
     if(typeof value==='string'){
@@ -233,7 +233,7 @@ async function resolveWithTikTokEmbed(inputUrl) {
       }
     }
   };
-  const scripts=[...html.matchAll(/<script[^>]*id=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts=[...html.matchAll(/<script[^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/script>/gi)];
   for(const match of scripts){if(/REHYDRATION|SIGI_STATE|NEXT_DATA|__NEXT_DATA__/i.test(match[1]))walk(match[2]);}
   for(const match of html.matchAll(/<video[^>]+src=["']([^"']+)["']/gi))add(match[1]);
   for(const match of html.matchAll(/<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']/gi))add(match[1]);
@@ -241,7 +241,8 @@ async function resolveWithTikTokEmbed(inputUrl) {
   if(!mediaUrl)throw new Error('TikTok embed did not expose a playable video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'TikTok embed'};
 }
-\nasync function resolveVideo(inputUrl){
+
+async function resolveVideo(inputUrl){
   const providers=[
     {name:'TikWM',run:resolveWithTikwm},
     {name:'DrummerDuck',run:resolveWithDrummerDuck},
@@ -261,7 +262,8 @@ async function resolveWithTikTokEmbed(inputUrl) {
       if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
     }
   }
-  const rateLimited=failures.filter(x=>/rate.?limit|429|too many requests|quota/i.test(x.message));\n  const unavailable=failures.find(x=>/\\b(NOT_FOUND|PROTECTED)\\b/i.test(x.message));
+  const rateLimited=failures.filter(x=>/rate.?limit|429|too many requests|quota/i.test(x.message));
+  const unavailable=failures.find(x=>/\b(NOT_FOUND|PROTECTED)\b/i.test(x.message));
   const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
   if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}\n  if(rateLimited.length===providers.length){
     throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
