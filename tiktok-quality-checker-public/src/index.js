@@ -275,11 +275,13 @@ async function resolveVideo(inputUrl){
     return await Promise.any(attempts);
   }catch{
     const rateLimited=failures.filter(x=>/rate.?limit|api limit|daily limit|429|too many requests|quota|requests per day/i.test(x.message));
-    const unavailable=failures.find(x=>/\\b(NOT_FOUND|PROTECTED)\\b/i.test(x.message));
+    const explicitUnavailable=failures.find(x=>/\\b(video|post)\\s+(?:is\\s+)?(?:private|deleted|not found)\\b|\\b(?:private|deleted)\\s+(?:video|post)\\b/i.test(x.message));
     const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
-    if(unavailable)throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);
+    // A resolver login wall, age gate, or generic PROTECTED response is not
+    // proof that the TikTok post itself is restricted.
+    if(explicitUnavailable)throw new Error(`A resolver explicitly reported that the ${explicitUnavailable.message}. Other resolver failures: ${detail}`);
     if(rateLimited.length===providers.length)throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
-    throw new Error(`Could not obtain a playable video from ${providers.length} resolvers. This does not confirm that the post is private or deleted. Try again later. Details: ${detail}`);
+    throw new Error(`The video could not be inspected because the available resolvers could not access its media. A login wall or age-restriction message from one resolver does not prove your post is private or age-restricted. Try again later. Details: ${detail}`);
   }
 }
 async function checkTikTok(inputUrl){
