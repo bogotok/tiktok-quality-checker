@@ -82,26 +82,76 @@ async function inspectMedia(mediaUrl,apiSize){
   return {...parsed,size,bitrate,bitrateMethod:bitrate?'Calculated from total file size ÷ duration':'Not exposed'};
 }
 function normalizeMediaUrl(value){if(!value)throw new Error('TikWM did not return a playable media URL.');let s=String(value).replace(/\\u0026/g,'&').replace(/&amp;/g,'&');if(s.startsWith('//'))s='https:'+s;else if(s.startsWith('/'))s='https://www.tikwm.com'+s;const u=new URL(s);if(!['https:'].includes(u.protocol))throw new Error('Resolver returned a non-HTTPS media URL.');return u.href;}
+async function resolverFetch(url, options={}, timeoutMs=18000){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),timeoutMs);
+  try{return await fetch(url,{...options,signal:controller.signal,redirect:'follow',cache:'no-store'});}
+  catch(e){if(e.name==='AbortError')throw new Error('Resolver timed out.');throw e;}
+  finally{clearTimeout(timeout);}
+}
 async function resolveWithTikwm(inputUrl){
-  progress('resolve','Resolving video…','Contacting the media resolver…');
+  progress('resolve','Resolving video…','Trying the primary media resolver…');
   const body=new URLSearchParams({url:inputUrl,hd:'1',web:'1'});
-  const res=await fetch(TIKWM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body,cache:'no-store'});
-  if(!res.ok)throw new Error(`TikTok resolver returned HTTP ${res.status}.`);
-  const json=await res.json();if(Number(json.code)!==0||!json.data)throw new Error(json.msg||'TikTok could not resolve this public video. It may be private, deleted, restricted, or temporarily unavailable.');
-  const d=json.data;if(Array.isArray(d.images)&&d.images.length)throw new Error('This link is a photo post, not a video.');
-  const selected=d.hdplay||d.play;const mediaUrl=normalizeMediaUrl(selected);const size=Number(d.hdplay?d.hd_size:d.size)||0;
-  return {mediaUrl,size,sourceLabel:d.hdplay?'TikWM HD rendition':'TikWM standard rendition'};
+  const res=await resolverFetch(TIKWM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body});
+  const raw=await res.text();let data;try{data=JSON.parse(raw);}catch{data=null;}
+  if(!res.ok)throw new Error((data?.msg||raw||`HTTP ${res.status}`).slice(0,220));
+  if(!data||Number(data.code)!==0||!data.data)throw new Error((data?.msg||'TikWM did not return a video.').slice(0,220));
+  const d=data.data;
+  if(Array.isArray(d.images)&&d.images.length)throw new Error('This link is a photo post, not a video.');
+  const selected=d.hdplay||d.play;
+  return {mediaUrl:normalizeMediaUrl(selected),size:Number(d.hdplay?d.hd_size:d.size)||0,sourceLabel:d.hdplay?'TikWM HD rendition':'TikWM standard rendition'};
+}
+async function resolveWithDrummerDuck(inputUrl){
+  progress('resolve','Trying backup resolver…','The primary resolver is unavailable. Trying backup 1…');
+  const endpoint='https://download-tktk-video.drummerduck.com/api/extract?url='+encodeURIComponent(inputUrl);
+  const res=await resolverFetch(endpoint,{headers:{'Accept':'application/json'}});
+  const raw=await res.text();let json;try{json=JSON.parse(raw);}catch{throw new Error('Backup 1 returned an unreadable response.');}
+  if(!res.ok||json?.ok===false)throw new Error(json?.error||json?.message||`Backup 1 returned HTTP ${res.status}.`);
+  const media=Array.isArray(json?.data?.media)?json.data.media:[];
+  const video=media.find(x=>x?.type==='video')||media[0];
+  const variants=Array.isArray(video?.variants)?video.variants:[];
+  const score=x=>Number(x.width||0)*Number(x.height||0)||parseInt(String(x.quality||'').match(/\\d+/)?.[0]||'0',10);
+  const ranked=variants.filter(x=>x?.url||x?.download_url).sort((a,b)=>score(b)-score(a));
+  const chosen=ranked[0];
+  const mediaUrl=chosen?.url||chosen?.download_url||video?.url;
+  if(!mediaUrl)throw new Error('Backup 1 did not return a video rendition.');
+  return {mediaUrl:normalizeMediaUrl(mediaUrl),size:Number(chosen?.size_bytes||chosen?.size||video?.size_bytes)||0,sourceLabel:'Backup resolver 1'};
+}
+async function resolveWithTdown(inputUrl){
+  progress('resolve','Trying backup resolver…','Trying backup 2…');
+  const endpoint='https://tdownv4.sl-bjs.workers.dev/?down='+encodeURIComponent(inputUrl);
+  const res=await resolverFetch(endpoint,{headers:{'Accept':'application/json'}});
+  const raw=await res.text();let json;try{json=JSON.parse(raw);}catch{throw new Error('Backup 2 returned an unreadable response.');}
+  if(!res.ok)throw new Error(json?.error||`Backup 2 returned HTTP ${res.status}.`);
+  const mediaUrl=json?.download_url||json?.data?.download_url||json?.video_url||json?.data?.video_url||json?.url;
+  if(!mediaUrl)throw new Error(json?.error||json?.message||'Backup 2 did not return a video rendition.');
+  return {mediaUrl:normalizeMediaUrl(mediaUrl),size:Number(json?.size||json?.data?.size)||0,sourceLabel:'Backup resolver 2'};
+}
+async function resolveVideo(inputUrl){
+  const providers=[resolveWithTikwm,resolveWithDrummerDuck,resolveWithTdown];
+  const failures=[];
+  for(const provider of providers){
+    try{return await provider(inputUrl);}
+    catch(e){
+      const message=String(e?.message||e||'Unknown resolver error');
+      failures.push(message);
+      if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
+    }
+  }
+  const quota=failures.some(x=>/limit|quota|rate.?limit|429|too many requests/i.test(x));
+  throw new Error(quota
+    ? 'All available TikTok resolvers are currently rate-limited. Please try again later.'
+    : 'All available TikTok resolvers failed. The post may be private, deleted, restricted, or temporarily unavailable.');
 }
 async function checkTikTok(inputUrl){
   let u;try{u=new URL(inputUrl);}catch{throw new Error('Enter a valid TikTok URL.');}
-  if(!/(^|\.)tiktok\.com$/i.test(u.hostname)||u.protocol!=='https:')throw new Error('Only HTTPS TikTok links are supported.');
-  const resolved=await resolveWithTikwm(u.href);
+  if(!/(^|\\.)tiktok\\.com$/i.test(u.hostname)||u.protocol!=='https:')throw new Error('Only HTTPS TikTok links are supported.');
+  const resolved=await resolveVideo(u.href);
   progress('inspect','Inspecting media…','Video link resolved. Preparing the MP4 metadata check…');
   const report=await inspectMedia(resolved.mediaUrl,resolved.size);
   progress('report','Finishing report…','Formatting the measured video and audio properties…');
   return {...report,inputUrl:u.href,sourceLabel:resolved.sourceLabel};
 }
-
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
 export default {
   async fetch(request, env) {
