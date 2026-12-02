@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111827"><title>TikTok Video Quality Checker</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><div class="brand"><span class="brandmark">TQ</span><div><h1>TikTok Video Quality Checker</h1><p>Video inspection &amp; technical quality report</p></div></div><span class="header-tag">MEDIA ANALYSIS</span></header>
+<main>
+  <section class="intro"><div class="eyebrow">VIDEO INSPECTOR</div><h2>Check a TikTok video</h2><p>Review the technical properties of the media rendition available through the resolver. No playback is started.</p></section>
+  <section class="input-card">
+    <label class="inputlabel" for="videoUrl">TikTok video URL</label>
+    <div class="inputrow"><input id="videoUrl" type="url" placeholder="Paste a TikTok share link (vt.tiktok.com or vm.tiktok.com)" autocomplete="off" spellcheck="false"><button id="clearBtn" class="clearbtn" type="button" aria-label="Clear TikTok link" title="Clear link">×</button><button id="checkBtn" type="button">Check video</button></div>
+    <div id="status" class="status" role="status" aria-live="polite">Ready. Paste a public TikTok video link to begin.</div>
+  </section>
+  <section id="progressPanel" class="progress-panel" hidden aria-live="polite">
+    <div class="progress-top"><span class="spinner" aria-hidden="true"></span><div><strong id="progressTitle">Please wait…</strong><p id="progressMessage">Preparing your video quality report.</p></div></div>
+    <div class="progress-track"><span id="progressBar"></span></div>
+    <div class="steps"><span data-step="resolve">Resolve video</span><span data-step="inspect">Inspect media</span><span data-step="report">Build report</span></div>
+  </section>
+  <section id="reportPanel" class="report-panel" hidden>
+  <section id="viewerNote" class="viewer-note quality-unknown" aria-label="What viewers are getting"><div id="viewerNoteIcon" class="viewer-note-icon" aria-hidden="true">i</div><div><strong id="viewerNoteTitle">What TikTok viewers are actually getting</strong><p id="viewerExplanation">This report measures the TikTok video version returned by the checker. If it is below 720p, TikTok is delivering a below-HD version—not the full quality of your original upload.</p></div></section>
+  <section class="verdict"><div class="eyebrow">QUALITY REPORT</div><div id="headline">Video quality analysis</div><p id="subhead">Measured properties of the TikTok media rendition.</p></section>
+  <section class="grid" id="metrics"></section>
+  </section>
+  <section class="errorbox" id="errorBox" hidden><strong>Could not complete the check</strong><p id="errorText"></p></section>
+  <footer class="footnote">Analysis: TikWM media resolver, followed by server-side MP4 byte-range inspection. The report measures the rendition returned by the resolver. TikTok may serve a different rendition to some viewers depending on device, connection and region. Unknown values are shown as “Not exposed”.</footer>
+</main><script src="/app.js" defer></script></body></html>
