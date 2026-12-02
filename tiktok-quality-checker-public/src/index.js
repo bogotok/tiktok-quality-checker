@@ -131,7 +131,7 @@ async function resolveWithTdown(inputUrl){
 function htmlLink(fragment, patterns) {
   for (const pattern of patterns) {
     const match = fragment.match(pattern);
-    if (match?.[1]) return match[1].replace(/\\\\\//g, '/').replace(/&amp;/g, '&');
+    if (match?.[1]) return match[1].replace(/\\\//g, '/').replace(/&amp;/g, '&');
   }
   return '';
 }
@@ -139,7 +139,7 @@ async function resolveWithTiklyDown(inputUrl) {
   const endpoint='https://api.tiklydown.eu.org/api/download?url='+encodeURIComponent(inputUrl);
   const res=await resolverFetch(endpoint,{headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0'}},12000);
   const raw=await res.text();let data;try{data=JSON.parse(raw);}catch{data=null;}
-  if(!res.ok)throw new Error(`TiklyDown HTTP ${res.status}`);
+  if(!res.ok)throw new Error(`TiklyDown HTTP \${res.status}`);
   const video=data?.video||{};
   const mediaUrl=video.noWatermark||video.watermark||video.play;
   if(!mediaUrl)throw new Error(data?.message||'TiklyDown returned no video URL.');
@@ -148,19 +148,19 @@ async function resolveWithTiklyDown(inputUrl) {
 async function resolveWithDlpanda(inputUrl) {
   const res=await resolverFetch('https://dlpanda.com/wp-json/aio-dl/video-data/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json','User-Agent':'Mozilla/5.0'},body:new URLSearchParams({url:inputUrl})},12000);
   const raw=await res.text();
-  if(!res.ok)throw new Error(`DLPanda HTTP ${res.status}`);
+  if(!res.ok)throw new Error(`DLPanda HTTP \${res.status}`);
   let mediaUrl='';
   try {
     const data=JSON.parse(raw);
     const walk=value=>{
       if(!value||typeof value!=='object')return '';
-      if(typeof value.url==='string'&&/^https:\\/\\//i.test(value.url))return value.url;
+      if(typeof value.url==='string'&&/^https:\/\//i.test(value.url))return value.url;
       for(const child of Object.values(value)){const found=walk(child);if(found)return found;}
       return '';
     };
     mediaUrl=walk(data);
   } catch {}
-  if(!mediaUrl)mediaUrl=htmlLink(raw,[/"url":"(https:[^"]+\\.mp4[^"]*)"/i,/"url"\\s*:\\s*"(https:[^"]+)"/i]);
+  if(!mediaUrl)mediaUrl=htmlLink(raw,[/"url":"(https:[^"]+\.mp4[^"]*)"/i,/"url"\s*:\s*"(https:[^"]+)"/i]);
   if(!mediaUrl)throw new Error('DLPanda returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'DLPanda'};
 }
@@ -168,14 +168,14 @@ async function resolveWithMusicalDown(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://musicaldown.com/en'};
   const home=await resolverFetch('https://musicaldown.com/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`MusicalDown homepage HTTP ${home.status}`);
-  const token=homeHtml.match(/name="token"\\s+value="([^"]+)"/i)?.[1];
+  if(!home.ok)throw new Error(`MusicalDown homepage HTTP \${home.status}`);
+  const token=homeHtml.match(/name="token"\s+value="([^"]+)"/i)?.[1];
   const form=new URLSearchParams({link:inputUrl,locale:'en'});
   if(token)form.set('token',token);
   const res=await resolverFetch('https://musicaldown.com/download',{method:'POST',headers,body:form},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`MusicalDown HTTP ${res.status}`);
-  const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\\s*(?:<[^>]+>\\s*)*(?:Download\\s+)?HD/i,/href="([^"]+)"[^>]*>\\s*(?:<[^>]+>\\s*)*Download(?:\\s+Video)?(?:\\s+\\[No\\s*Watermark\\])?</i]);
+  if(!res.ok)throw new Error(`MusicalDown HTTP \${res.status}`);
+  const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*(?:Download\s+)?HD/i,/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Download(?:\s+Video)?(?:\s+\[No\s*Watermark\])?</i]);
   if(!mediaUrl)throw new Error('MusicalDown returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'MusicalDown'};
 }
@@ -183,13 +183,13 @@ async function resolveWithSnapTik(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://snaptik.app/en'};
   const home=await resolverFetch('https://snaptik.app/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`SnapTik homepage HTTP ${home.status}`);
-  const token=homeHtml.match(/name="token"\\s+value="([^"]+)"/i)?.[1];
+  if(!home.ok)throw new Error(`SnapTik homepage HTTP \${home.status}`);
+  const token=homeHtml.match(/name="token"\s+value="([^"]+)"/i)?.[1];
   if(!token)throw new Error('SnapTik token was not present.');
   const res=await resolverFetch('https://snaptik.app/abc',{method:'POST',headers,body:new URLSearchParams({url:inputUrl,lang:'en',token})},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`SnapTik HTTP ${res.status}`);
-  const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\\s*(?:<[^>]+>\\s*)*Download/i]);
+  if(!res.ok)throw new Error(`SnapTik HTTP \${res.status}`);
+  const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Download/i]);
   if(!mediaUrl)throw new Error('SnapTik returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'SnapTik'};
 }
@@ -197,12 +197,12 @@ async function resolveWithSsstik(inputUrl) {
   const headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Referer':'https://ssstik.io/en'};
   const home=await resolverFetch('https://ssstik.io/en',{headers},10000);
   const homeHtml=await home.text();
-  if(!home.ok)throw new Error(`SSSTik homepage HTTP ${home.status}`);
-  const token=homeHtml.match(/name="tt"\\s+value="([^"]+)"/i)?.[1];
+  if(!home.ok)throw new Error(`SSSTik homepage HTTP \${home.status}`);
+  const token=homeHtml.match(/name="tt"\s+value="([^"]+)"/i)?.[1];
   if(!token)throw new Error('SSSTik token was not present.');
   const res=await resolverFetch('https://ssstik.io/abc?url=dl',{method:'POST',headers,body:new URLSearchParams({id:inputUrl,locale:'en',tt:token})},12000);
   const html=await res.text();
-  if(!res.ok)throw new Error(`SSSTik HTTP ${res.status}`);
+  if(!res.ok)throw new Error(`SSSTik HTTP \${res.status}`);
   const mediaUrl=htmlLink(html,[/href="([^"]+)"[^>]*id="hd_download"/i,/<a[^>]+href="(https:[^"]+)"[^>]*class="[^"]*without_watermark[^"]*"/i]);
   if(!mediaUrl)throw new Error('SSSTik returned no video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'SSSTik'};
