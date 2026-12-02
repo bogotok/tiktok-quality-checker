@@ -1,6 +1,6 @@
 
 const TIKWM_ENDPOINT = 'https://www.tikwm.com/api/';
-const MAX_HEADER_BYTES = 2 * 1024 * 1024;
+const MAX_HEADER_BYTES = 1024 * 1024; // Keep metadata reads small; retry at the tail only when needed.
 
 function progress(stage,title,message){ /* Progress is displayed by the website while the server analyzes. */ }
 
@@ -63,7 +63,7 @@ function parseMoov(bytes){
   return {width:video?.width||0,height:video?.height||0,fps:video?.fps||0,hdrDolbyVision:video?.hdrDolbyVision||'Not exposed',videoCodec:video?(codecNames[video.codec]||video.codec):'',duration:Math.max(video?.duration||0,audio?.duration||0),audioCodec:audio?(codecNames[audio.codec]||audio.codec):'',sampleRate:audio?.sampleRate||0};
 }
 async function rangeFetch(url,start,end){
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),9000);
   try{
     const res=await fetch(url,{headers:{Range:`bytes=${start}-${end}`,Accept:'video/mp4,application/octet-stream;q=0.9,*/*;q=0.8'},redirect:'follow',cache:'no-store',signal:controller.signal});
     if(res.status!==206){try{await res.body?.cancel();}catch{}throw new Error(res.status===200?'The video host does not support partial byte-range reads; refusing to download the full video.':`Media server returned HTTP ${res.status}.`);}
@@ -243,7 +243,9 @@ async function resolveWithTikTokEmbed(inputUrl) {
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'TikTok embed'};
 }
 
-async function resolveVideo(inputUrl){
+async async function resolveVideo(inputUrl){
+  // Race independent resolvers. The first valid playable URL wins, so a slow
+  // or rate-limited provider cannot hold up the quality inspection.
   const providers=[
     {name:'TikWM',run:resolveWithTikwm},
     {name:'DrummerDuck',run:resolveWithDrummerDuck},
@@ -256,22 +258,29 @@ async function resolveVideo(inputUrl){
     {name:'SSSTik',run:resolveWithSsstik}
   ];
   const failures=[];
-  for(const provider of providers){
-    try{return await provider.run(inputUrl);}
-    catch(e){
-      const message=String(e?.message||e||'Unknown resolver error').split(String.fromCharCode(13)).join(' ').split(String.fromCharCode(10)).join(' ').slice(0,150);
+  const attempts=providers.map(async provider=>{
+    try{
+      const result=await provider.run(inputUrl);
+      return {...result,resolver:provider.name};
+    }catch(e){
+      const message=String(e?.message||e||'Unknown resolver error')
+        .split(String.fromCharCode(13)).join(' ')
+        .split(String.fromCharCode(10)).join(' ')
+        .slice(0,150);
       failures.push({name:provider.name,message});
-      if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
+      throw new Error(provider.name+': '+message);
     }
+  });
+  try{
+    return await Promise.any(attempts);
+  }catch{
+    const rateLimited=failures.filter(x=>/rate.?limit|api limit|daily limit|429|too many requests|quota|requests per day/i.test(x.message));
+    const unavailable=failures.find(x=>/\\b(NOT_FOUND|PROTECTED)\\b/i.test(x.message));
+    const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
+    if(unavailable)throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);
+    if(rateLimited.length===providers.length)throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
+    throw new Error(`Could not obtain a playable video from ${providers.length} resolvers. This does not confirm that the post is private or deleted. Try again later. Details: ${detail}`);
   }
-  const rateLimited=failures.filter(x=>/rate.?limit|api limit|daily limit|429|too many requests|quota|requests per day/i.test(x.message));
-  const unavailable=failures.find(x=>/\b(NOT_FOUND|PROTECTED)\b/i.test(x.message));
-  const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
-  if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}
-  if(rateLimited.length===providers.length){
-    throw new Error(`All ${providers.length} TikTok resolvers are rate-limited. Try again later. Details: ${detail}`);
-  }
-  throw new Error(`Could not obtain a playable video from ${providers.length} resolvers. This does not confirm that the post is private or deleted. Try again later. Details: ${detail}`);
 }
 async function checkTikTok(inputUrl){
   let u;try{u=new URL(inputUrl);}catch{throw new Error('Enter a valid TikTok URL.');}
