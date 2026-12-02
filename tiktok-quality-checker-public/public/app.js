@@ -25,17 +25,17 @@ function render(r){
   viewerNote.classList.remove('quality-low','quality-hd','quality-full','quality-unknown');
   if(shortSide!==null && shortSide<720){
     viewerNote.classList.add('quality-low');
-    $('viewerNoteTitle').textContent='Viewers are getting a heavily compressed version.';
+    $('viewerNoteTitle').textContent='Viewers are getting a below-HD rendition.';
     $('viewerExplanation').textContent='';
     $('viewerNoteIcon').textContent='!';
   } else if(shortSide!==null && shortSide>=1080){
     viewerNote.classList.add('quality-full');
-    $('viewerNoteTitle').textContent='Viewers are getting the full-quality version. TikTok did not compress this video.';
+    $('viewerNoteTitle').textContent='A 1080p-or-higher rendition was detected.';
     $('viewerExplanation').textContent='';
     $('viewerNoteIcon').textContent='✓';
   } else if(shortSide!==null){
     viewerNote.classList.add('quality-hd');
-    $('viewerNoteTitle').textContent='Viewers are getting an HD version.';
+    $('viewerNoteTitle').textContent='Viewers are getting an HD rendition.';
     $('viewerExplanation').textContent='';
     $('viewerNoteIcon').textContent='HD';
   } else {
