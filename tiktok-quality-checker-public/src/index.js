@@ -211,14 +211,15 @@ async function resolveWithSsstik(inputUrl) {
 
 async function resolveWithTikTokEmbed(inputUrl) {
   const canonical = await resolverFetch(inputUrl,{headers:{'Accept':'text/html,application/xhtml+xml','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
-  const finalUrl = canonical.url || inputUrl;\n  try{await canonical.body?.cancel();}catch{}
+  const finalUrl = canonical.url || inputUrl;
+  try{await canonical.body?.cancel();}catch{}
   const id = finalUrl.match(/\/video\/(\d+)/)?.[1] || inputUrl.match(/\/video\/(\d+)/)?.[1];
   if(!id)throw new Error('TikTok video ID could not be read from the link.');
   const res = await resolverFetch('https://www.tiktok.com/embed/v2/'+id,{headers:{'Accept':'text/html','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
   const html = await res.text();
   if(!res.ok)throw new Error('TikTok embed returned HTTP '+res.status+'.');
   const candidates=[];
-  const add=value=>{if(typeof value==='string'&&/^https?:\/\//i.test(value))candidates.push(value.replaceAll('\\u002F','/').replaceAll('\\u0026','&').replaceAll('&amp;','&'));};
+  const add=value=>{if(typeof value!=='string')return;const decoded=value.replaceAll('\\/','/').replaceAll('\\u002F','/').replaceAll('\\u0026','&').replaceAll('&amp;','&');if(/^https?:\/\//i.test(decoded))candidates.push(decoded);};
   const walk=(value,depth=0)=>{
     if(!value||depth>18)return;
     if(typeof value==='string'){
