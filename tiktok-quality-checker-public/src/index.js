@@ -264,7 +264,7 @@ async function resolveVideo(inputUrl){
       if(/photo post|only https tiktok|enter a valid tiktok/i.test(message))throw e;
     }
   }
-  const rateLimited=failures.filter(x=>/rate.?limit|429|too many requests|quota/i.test(x.message));
+  const rateLimited=failures.filter(x=>/rate.?limit|api limit|daily limit|429|too many requests|quota|requests per day/i.test(x.message));
   const unavailable=failures.find(x=>/\b(NOT_FOUND|PROTECTED)\b/i.test(x.message));
   const detail=failures.map(x=>`${x.name}: ${x.message}`).join(' | ').slice(0,650);
   if(unavailable){throw new Error(`TikTok provider reported ${unavailable.message}. The post may be unavailable or restricted.`);}
