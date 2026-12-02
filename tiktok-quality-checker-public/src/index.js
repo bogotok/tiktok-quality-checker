@@ -243,7 +243,7 @@ async function resolveWithTikTokEmbed(inputUrl) {
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'TikTok embed'};
 }
 
-async async function resolveVideo(inputUrl){
+async function resolveVideo(inputUrl){
   // Race independent resolvers. The first valid playable URL wins, so a slow
   // or rate-limited provider cannot hold up the quality inspection.
   const providers=[
