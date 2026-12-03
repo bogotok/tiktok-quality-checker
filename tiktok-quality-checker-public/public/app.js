@@ -1,5 +1,4 @@
 const $ = id => document.getElementById(id);
-let lastReport = null;
 let checking = false;
 const stages = {resolve:18,inspect:62,report:88,done:100};
 const fmt = {
@@ -15,9 +14,9 @@ function setProgress(stage,title,message){
   document.querySelectorAll('[data-step]').forEach(el=>{const i=order.indexOf(el.dataset.step);el.classList.toggle('active',i===at);el.classList.toggle('done',i>=0&&i<at);});
   $('status').textContent=message;
 }
-function error(message){ lastReport=null;$('reportPanel').hidden=true;$('progressPanel').hidden=true;$('errorBox').hidden=false;$('errorText').textContent=message;$('status').textContent='Check failed';$('headline').textContent='No verified report was produced.';$('subhead').textContent='Try another public video link or retry later.';$('metrics').replaceChildren(); }
+function error(message){ $('reportPanel').hidden=true;$('progressPanel').hidden=true;$('errorBox').hidden=false;$('errorText').textContent=message;$('status').textContent='Check failed';$('headline').textContent='No verified report was produced.';$('subhead').textContent='Try another public video link or retry later.';$('metrics').replaceChildren(); }
 function render(r){
-  lastReport=r;$('reportPanel').hidden=false;$('progressPanel').hidden=true;$('errorBox').hidden=true;$('metrics').replaceChildren();
+  $('reportPanel').hidden=false;$('progressPanel').hidden=true;$('errorBox').hidden=true;$('metrics').replaceChildren();
   const res=r.width&&r.height?`${Math.min(r.width,r.height)}p`:'Not exposed';
   const dims=r.width&&r.height?`${r.width}×${r.height}`:'Not exposed';
   const shortSide=r.width&&r.height?Math.min(r.width,r.height):null;
@@ -54,7 +53,7 @@ function render(r){
 }
 function validTikTokUrl(s){try{const u=new URL(s);return u.protocol==='https:'&&/(^|\.)tiktok\.com$/i.test(u.hostname);}catch{return false;}}
 $('clearBtn').addEventListener('click',()=>{
-  if(checking)return;$('videoUrl').value='';$('videoUrl').focus();lastReport=null;$('errorBox').hidden=true;$('reportPanel').hidden=true;$('progressPanel').hidden=true;$('metrics').replaceChildren();$('status').textContent='Link cleared. Paste another TikTok link.';$('headline').textContent='Ready to inspect a TikTok video.';$('subhead').textContent='Your report will show the technical properties of the resolved media file.';
+  if(checking)return;$('videoUrl').value='';$('videoUrl').focus();$('errorBox').hidden=true;$('reportPanel').hidden=true;$('progressPanel').hidden=true;$('metrics').replaceChildren();$('status').textContent='Link cleared. Paste another TikTok link.';$('headline').textContent='Ready to inspect a TikTok video.';$('subhead').textContent='Your report will show the technical properties of the resolved media file.';
 });
 $('checkBtn').addEventListener('click',async()=>{
   if(checking)return;const url=$('videoUrl').value.trim();if(!validTikTokUrl(url)){error('Enter a valid HTTPS TikTok video URL, including a vt.tiktok.com or vm.tiktok.com share link.');return;}
