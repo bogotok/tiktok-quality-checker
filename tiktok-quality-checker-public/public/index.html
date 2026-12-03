@@ -3,7 +3,7 @@
 <body>
 <header><div class="brand"><span class="brandmark">TQ</span><div><h1>TikTok Video Quality Checker</h1><p>Video inspection &amp; technical quality report</p></div></div><span class="header-tag">MEDIA ANALYSIS</span></header>
 <main>
-  <section class="intro"><div class="eyebrow">VIDEO INSPECTOR</div><h2>Check a TikTok video</h2><p>Review the technical properties of the media rendition available through the resolver. No playback is started.</p></section>
+  <section class="intro"><div class="eyebrow">VIDEO INSPECTOR</div><h2>Check a TikTok video</h2><p>Review the technical properties of the rendition exposed by TikTok’s public playback metadata. No playback is started.</p></section>
   <section class="input-card">
     <label class="inputlabel" for="videoUrl">TikTok video URL</label>
     <div class="inputrow"><input id="videoUrl" type="url" placeholder="Paste a TikTok share link (vt.tiktok.com or vm.tiktok.com)" autocomplete="off" spellcheck="false"><button id="clearBtn" class="clearbtn" type="button" aria-label="Clear TikTok link" title="Clear link">×</button><button id="checkBtn" type="button">Check video</button></div>
@@ -20,5 +20,5 @@
   <section class="grid" id="metrics"></section>
   </section>
   <section class="errorbox" id="errorBox" hidden><strong>Could not complete the check</strong><p id="errorText"></p></section>
-  <footer class="footnote">Analysis: multiple fallback media resolvers, followed by server-side MP4 byte-range inspection. The report measures the rendition returned by the resolver. TikTok may serve a different rendition to some viewers depending on device, connection and region. Unknown values are shown as “Not exposed”.</footer>
+  <footer class="footnote">Analysis: direct TikTok public playback metadata, followed by server-side MP4 byte-range inspection. The report measures the discovered rendition; TikTok may adapt playback by device, connection and region. Estimated bitrate uses total file size and duration, so it includes audio and container overhead. Unknown values are shown as “Not exposed”.</footer>
 </main><script src="/app.js" defer></script></body></html>
