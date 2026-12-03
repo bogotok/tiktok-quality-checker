@@ -59,25 +59,6 @@ function parseMoov(bytes){
   const codecNames={avc1:'H.264 / AVC',avc3:'H.264 / AVC',hvc1:'H.265 / HEVC',hev1:'H.265 / HEVC',vp09:'VP9',av01:'AV1',mp4v:'MPEG-4 Visual',mp4a:'AAC','ac-3':'Dolby Digital','ec-3':'Dolby Digital Plus'};
   return {width:video?.width||0,height:video?.height||0,fps:video?.fps||0,hdrDolbyVision:video?.hdrDolbyVision||'Not exposed',videoCodec:video?(codecNames[video.codec]||video.codec):'',duration:Math.max(video?.duration||0,audio?.duration||0),audioCodec:audio?(codecNames[audio.codec]||audio.codec):'',sampleRate:audio?.sampleRate||0};
 }
-async function rangeFetch(url,start,end){
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),9000);
-  try{
-    const res=await fetch(url,{headers:{Range:`bytes=${start}-${end}`,Accept:'video/mp4,application/octet-stream;q=0.9,*/*;q=0.8'},redirect:'follow',cache:'no-store',signal:controller.signal});
-    if(res.status!==206){try{await res.body?.cancel();}catch{}throw new Error(res.status===200?'The video host does not support partial byte-range reads; refusing to download the full video.':`Media server returned HTTP ${res.status}.`);}
-    const cr=res.headers.get('content-range')||'';const m=cr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);const total=m&&m[3]!=='*'?Number(m[3]):0;
-    return {bytes:new Uint8Array(await res.arrayBuffer()),total,contentType:res.headers.get('content-type')||''};
-  }catch(e){if(e.name==='AbortError')throw new Error('The media server took too long to respond. Please retry.');throw e;}finally{clearTimeout(timeout);}
-}
-async function inspectMedia(mediaUrl,apiSize){
-  const first=await rangeFetch(mediaUrl,0,MAX_HEADER_BYTES-1);let total=first.total||apiSize||0;
-  let parsed=parseMoov(first.bytes);
-  if(!parsed&&total>0){progress('inspect','Inspecting media…','Checking the end of the MP4 file for its metadata index…');const tailStart=Math.max(0,total-MAX_HEADER_BYTES);const tail=await rangeFetch(mediaUrl,tailStart,total-1);parsed=parseMoov(tail.bytes);}
-  if(!parsed)throw new Error('The media was resolved, but its MP4 metadata (moov box) was not found in the available byte ranges.');
-  const duration=parsed.duration||0,size=total||apiSize||0;
-  const bitrate=size>0&&duration>0?size*8/duration:0;
-  return {...parsed,size,bitrate,bitrateMethod:bitrate?'Calculated from total file size ÷ duration':'Not exposed'};
-}
-
 function decodeTikTokValue(value){
   return String(value||'').replace(/\\u002F/gi,'/').replace(/\\u0026/gi,'&').replace(/\\u003D/gi,'=').replace(/\\u0025/gi,'%').replace(/\\\//g,'/').replace(/&amp;/g,'&').replace(/&quot;/g,'"');
 }
