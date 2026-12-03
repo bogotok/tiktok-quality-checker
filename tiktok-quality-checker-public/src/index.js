@@ -210,13 +210,33 @@ async function resolveWithSsstik(inputUrl) {
 
 
 async function resolveWithTikTokEmbed(inputUrl) {
+  // TikTok app share links (vt.tiktok.com / vm.tiktok.com) are redirect
+  // URLs, not video IDs. Follow them first, then inspect both the final URL
+  // and returned page markup for the canonical /video/<id> path.
   const canonical = await resolverFetch(inputUrl,{headers:{'Accept':'text/html,application/xhtml+xml','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
   const finalUrl = canonical.url || inputUrl;
-  try{await canonical.body?.cancel();}catch{}
-  const id = finalUrl.match(/\/video\/(\d+)/)?.[1] || inputUrl.match(/\/video\/(\d+)/)?.[1];
-  if(!id)throw new Error('TikTok video ID could not be read from the link.');
+  let html = '';
+  try { html = await canonical.text(); } catch {}
+  if (!canonical.ok) throw new Error('TikTok share link returned HTTP '+canonical.status+'.');
+
+  const idPatterns = [
+    /\/video\/(\d{15,25})/i,
+    /"itemId"\s*:\s*"(\d{15,25})"/i,
+    /"item_id"\s*:\s*"(\d{15,25})"/i,
+    /"videoId"\s*:\s*"(\d{15,25})"/i
+  ];
+  let id = '';
+  for (const source of [finalUrl,inputUrl,html]) {
+    for (const pattern of idPatterns) {
+      const match = source.match(pattern);
+      if (match?.[1]) { id = match[1]; break; }
+    }
+    if (id) break;
+  }
+  if(!id)throw new Error('TikTok share link redirected, but its video ID was not exposed. The short link may be temporarily inaccessible to this resolver.');
+
   const res = await resolverFetch('https://www.tiktok.com/embed/v2/'+id,{headers:{'Accept':'text/html','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}},12000);
-  const html = await res.text();
+  const embedHtml = await res.text();
   if(!res.ok)throw new Error('TikTok embed returned HTTP '+res.status+'.');
   const candidates=[];
   const add=value=>{if(typeof value!=='string')return;const decoded=value.replaceAll('\\/','/').replaceAll('\\u002F','/').replaceAll('\\u0026','&').replaceAll('&amp;','&');if(/^https?:\/\//i.test(decoded))candidates.push(decoded);};
@@ -234,10 +254,10 @@ async function resolveWithTikTokEmbed(inputUrl) {
       }
     }
   };
-  const scripts=[...html.matchAll(/<script[^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  const scripts=[...embedHtml.matchAll(/<script[^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/script>/gi)];
   for(const match of scripts){if(/REHYDRATION|SIGI_STATE|NEXT_DATA|__NEXT_DATA__/i.test(match[1]))walk(match[2]);}
-  for(const match of html.matchAll(/<video[^>]+src=["']([^"']+)["']/gi))add(match[1]);
-  for(const match of html.matchAll(/<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']/gi))add(match[1]);
+  for(const match of embedHtml.matchAll(/<video[^>]+src=["']([^"']+)["']/gi))add(match[1]);
+  for(const match of embedHtml.matchAll(/<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']/gi))add(match[1]);
   const mediaUrl=candidates.find(x=>/tiktokcdn|byteoversea|ibytedtos|muscdn/i.test(x))||candidates[0];
   if(!mediaUrl)throw new Error('TikTok embed did not expose a playable video URL.');
   return {mediaUrl:normalizeMediaUrl(mediaUrl),size:0,sourceLabel:'TikTok embed'};
