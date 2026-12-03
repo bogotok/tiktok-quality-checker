@@ -15,7 +15,7 @@ function boxes(bytes, start=0, end=bytes.length) {
 }
 function child(list,type){return list.find(x=>x.type===type);}
 function parseTrack(moovBytes, trak) {
-  const root=boxes(moovBytes,trak.data,trak.end), tkhd=child(root,'tkhd'), mdia=child(root,'mdia');if(!mdia)return null;
+  const root=boxes(moovBytes,trak.data,trak.end), mdia=child(root,'mdia');if(!mdia)return null;
   const md=boxes(moovBytes,mdia.data,mdia.end), mdhd=child(md,'mdhd'), hdlr=child(md,'hdlr'), minf=child(md,'minf');
   if(!minf)return null;
   const mi=boxes(moovBytes,minf.data,minf.end), stbl=child(mi,'stbl');if(!stbl)return null;
@@ -88,7 +88,8 @@ function normalizeMediaUrl(value){
   const decoded=decodeTikTokValue(value);
   if(!/^https:\/\//i.test(decoded))throw new Error('TikTok did not expose a secure playable media URL.');
   const u=new URL(decoded);
-  if(!/(^|\.)((tiktokcdn|byteoversea|ibytedtos|muscdn|tiktokv)\.com|bytecdn\.cn)$/i.test(u.hostname)&&!/(^|\.)tiktokcdn-us\.com$/i.test(u.hostname))throw new Error('TikTok metadata returned an unrecognized media host; refusing to inspect an unrelated URL.');
+  const allowedHosts=['tiktok.com','tiktokcdn.com','tiktokcdn-us.com','tiktokcdn-eu.com','byteoversea.com','byteoversea.net','ibytedtos.com','ibytedtos.net','muscdn.com','tiktokv.com','bytecdn.cn'];
+  if(!allowedHosts.some(host=>u.hostname===host||u.hostname.endsWith('.'+host)))throw new Error('TikTok metadata returned an unrecognized media host; refusing to inspect an unrelated URL.');
   return u.href;
 }
 function findTikTokVideoId(...sources){
@@ -111,7 +112,7 @@ function collectTikTokRenditions(value,out=[],depth=0){
   for(const child of Object.values(value))collectTikTokRenditions(child,out,depth+1);
   return out;
 }
-function chooseTikTokRendition(states,html){
+function chooseTikTokRendition(states){
   const candidates=[];for(const state of states)collectTikTokRenditions(state,candidates);
   const unique=new Map();for(const item of candidates){try{const url=normalizeMediaUrl(item.url);const old=unique.get(url);if(!old||item.bitrate>old.bitrate)unique.set(url,{...item,url});}catch{}}
   return [...unique.values()].sort((a,b)=>(b.bitrate||b.width*b.height||b.size)-(a.bitrate||a.width*a.height||a.size))[0]||null;
@@ -130,10 +131,10 @@ async function resolveVideo(inputUrl){
   progress('resolve','Resolving TikTok media…','Reading the public TikTok video page and its media metadata…');
   let page;try{page=await fetchTikTokPage(inputUrl);}catch(e){throw new Error('TikTok did not allow the checker to read the public video page. '+String(e.message||e));}
   const id=findTikTokVideoId(page.finalUrl,inputUrl,page.html);
-  let rendition=chooseTikTokRendition(parseTikTokState(page.html),page.html);
-  if(!rendition&&id){try{const embed=await fetchTikTokPage('https://www.tiktok.com/embed/v2/'+id);rendition=chooseTikTokRendition(parseTikTokState(embed.html),embed.html);}catch{}}
+  let rendition=chooseTikTokRendition(parseTikTokState(page.html));
+  if(!rendition&&id){try{const embed=await fetchTikTokPage('https://www.tiktok.com/embed/v2/'+id);rendition=chooseTikTokRendition(parseTikTokState(embed.html));}catch{}}
   if(!rendition){if(!id)throw new Error('TikTok did not expose a video ID or playable media metadata for this share link. The post may still be public; anonymous page access can be limited.');throw new Error('TikTok exposed the video page but did not provide a playable media rendition to an anonymous request. This does not prove the post is private or age-restricted.');}
-  return {mediaUrl:rendition.url,size:Number(rendition.size)||0,sourceLabel:'TikTok public playback metadata',renditionWidth:rendition.width||0,renditionHeight:rendition.height||0,renditionBitrate:rendition.bitrate||0};
+  return {mediaUrl:rendition.url,size:Number(rendition.size)||0,sourceLabel:'TikTok public playback metadata'};
 }
 async function rangeFetch(url,start,end){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
@@ -159,7 +160,7 @@ async function checkTikTok(inputUrl){
   progress('inspect','Inspecting media…','Video link resolved. Preparing the MP4 metadata check…');
   const report=await inspectMedia(resolved.mediaUrl,resolved.size);
   progress('report','Finishing report…','Formatting the measured video and audio properties…');
-  return {...report,inputUrl:u.href,sourceLabel:resolved.sourceLabel,renditionWidth:resolved.renditionWidth||0,renditionHeight:resolved.renditionHeight||0,renditionBitrate:resolved.renditionBitrate||0};
+  return {...report,inputUrl:u.href,sourceLabel:resolved.sourceLabel};
 }
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
 export default {
