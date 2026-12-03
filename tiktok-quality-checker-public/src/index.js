@@ -1,8 +1,6 @@
 
 const MAX_HEADER_BYTES = 1024 * 1024; // Keep metadata reads small; retry at the tail only when needed.
 
-function progress(stage,title,message){ /* Progress is displayed by the website while the server analyzes. */ }
-
 function asText(u8, start, length) { return new TextDecoder().decode(u8.subarray(start, start + length)); }
 function u32(v, p) { return v.getUint32(p, false); }
 function u16(v, p) { return v.getUint16(p, false); }
@@ -71,7 +69,6 @@ async function rangeFetch(url,start,end){
   }catch(e){if(e.name==='AbortError')throw new Error('The media server took too long to respond. Please retry.');throw e;}finally{clearTimeout(timeout);}
 }
 async function inspectMedia(mediaUrl,apiSize){
-  progress('inspect','Inspecting media…','Reading MP4 metadata from a small byte range…');
   const first=await rangeFetch(mediaUrl,0,MAX_HEADER_BYTES-1);let total=first.total||apiSize||0;
   let parsed=parseMoov(first.bytes);
   if(!parsed&&total>0){progress('inspect','Inspecting media…','Checking the end of the MP4 file for its metadata index…');const tailStart=Math.max(0,total-MAX_HEADER_BYTES);const tail=await rangeFetch(mediaUrl,tailStart,total-1);parsed=parseMoov(tail.bytes);}
@@ -128,7 +125,6 @@ async function fetchTikTokPage(url){
   return {html,finalUrl:response.url||url};
 }
 async function resolveVideo(inputUrl){
-  progress('resolve','Resolving TikTok media…','Reading the public TikTok video page and its media metadata…');
   let page;try{page=await fetchTikTokPage(inputUrl);}catch(e){throw new Error('TikTok did not allow the checker to read the public video page. '+String(e.message||e));}
   const id=findTikTokVideoId(page.finalUrl,inputUrl,page.html);
   let rendition=chooseTikTokRendition(parseTikTokState(page.html));
@@ -146,9 +142,8 @@ async function rangeFetch(url,start,end){
   }catch(e){if(e.name==='AbortError')throw new Error('The media server took too long to respond. Please retry.');throw e;}finally{clearTimeout(timeout);}
 }
 async function inspectMedia(mediaUrl,apiSize){
-  progress('inspect','Inspecting media…','Reading MP4 metadata from a small byte range…');
   const first=await rangeFetch(mediaUrl,0,MAX_HEADER_BYTES-1);let total=first.total||apiSize||0,parsed=parseMoov(first.bytes);
-  if(!parsed&&total>0){progress('inspect','Inspecting media…','Checking the end of the MP4 file for its metadata index…');const tail=await rangeFetch(mediaUrl,Math.max(0,total-MAX_HEADER_BYTES),total-1);parsed=parseMoov(tail.bytes);}
+  if(!parsed&&total>0){const tail=await rangeFetch(mediaUrl,Math.max(0,total-MAX_HEADER_BYTES),total-1);parsed=parseMoov(tail.bytes);}
   if(!parsed)throw new Error('The media was resolved, but its MP4 metadata (moov box) was not found in the available byte ranges.');
   const duration=parsed.duration||0,size=total||apiSize||0,bitrate=size>0&&duration>0?size*8/duration:0;
   return {...parsed,size,bitrate,bitrateMethod:bitrate?'Estimated from total file size ÷ duration (includes audio and container overhead)':'Not exposed'};
@@ -157,9 +152,7 @@ async function checkTikTok(inputUrl){
   let u;try{u=new URL(inputUrl);}catch{throw new Error('Enter a valid TikTok URL.');}
   if(!/(^|\.)tiktok\.com$/i.test(u.hostname)||u.protocol!=='https:')throw new Error('Only HTTPS TikTok links are supported.');
   const resolved=await resolveVideo(u.href);
-  progress('inspect','Inspecting media…','Video link resolved. Preparing the MP4 metadata check…');
   const report=await inspectMedia(resolved.mediaUrl,resolved.size);
-  progress('report','Finishing report…','Formatting the measured video and audio properties…');
   return {...report,inputUrl:u.href,sourceLabel:resolved.sourceLabel};
 }
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
