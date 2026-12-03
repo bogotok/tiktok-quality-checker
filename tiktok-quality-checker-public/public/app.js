@@ -1,64 +1,182 @@
 const $ = id => document.getElementById(id);
 let checking = false;
-const stages = {resolve:18,inspect:62,report:88,done:100};
-const fmt = {
-  bytes(n) { if (!Number.isFinite(n) || n <= 0) return 'Not exposed'; return n < 1048576 ? `${(n/1024).toFixed(0)} KB` : `${(n/1048576).toFixed(2)} MB`; },
-  rate(n) { return Number.isFinite(n) && n > 0 ? `${Number.isInteger(n) ? n : n.toFixed(2)} fps` : 'Not exposed'; },
-  bitrate(n) { return Number.isFinite(n) && n > 0 ? (n >= 1e6 ? `${(n/1e6).toFixed(2)} Mbps` : `${(n/1000).toFixed(0)} Kbps`) : 'Not exposed'; },
-  duration(n) { if (!Number.isFinite(n) || n <= 0) return 'Not exposed'; const s=Math.round(n),m=Math.floor(s/60),r=s%60; return m ? `${m}m ${String(r).padStart(2,'0')}s` : `${r}s`; }
-};
-function metric(label,value,detail='') { const d=document.createElement('div');d.className='metric';const l=document.createElement('div');l.className='label';l.textContent=label;const v=document.createElement('div');v.className='value';v.textContent=value;d.append(l,v);if(detail){const x=document.createElement('div');x.className='detail';x.textContent=detail;d.append(x);}return d; }
-function setProgress(stage,title,message){
-  $('progressPanel').hidden=false;$('progressTitle').textContent=title;$('progressMessage').textContent=message;$('progressBar').style.width=`${stages[stage]||18}%`;
-  const order=['resolve','inspect','report'];const at=order.indexOf(stage);
-  document.querySelectorAll('[data-step]').forEach(el=>{const i=order.indexOf(el.dataset.step);el.classList.toggle('active',i===at);el.classList.toggle('done',i>=0&&i<at);});
-  $('status').textContent=message;
-}
-function error(message){ $('reportPanel').hidden=true;$('progressPanel').hidden=true;$('errorBox').hidden=false;$('errorText').textContent=message;$('status').textContent='Check failed';$('headline').textContent='No verified report was produced.';$('subhead').textContent='Try another public video link or retry later.';$('metrics').replaceChildren(); }
-function render(r){
-  $('reportPanel').hidden=false;$('progressPanel').hidden=true;$('errorBox').hidden=true;$('metrics').replaceChildren();
-  const res=r.width&&r.height?`${Math.min(r.width,r.height)}p`:'Not exposed';
-  const dims=r.width&&r.height?`${r.width}×${r.height}`:'Not exposed';
-  const shortSide=r.width&&r.height?Math.min(r.width,r.height):null;
-  const viewerNote=$('viewerNote');
-  viewerNote.classList.remove('quality-low','quality-hd','quality-full','quality-unknown');
-  if(shortSide!==null && shortSide<720){
-    viewerNote.classList.add('quality-low');
-    $('viewerNoteTitle').textContent='Viewers are getting a below-HD rendition.';
-    $('viewerExplanation').textContent='';
-    $('viewerNoteIcon').textContent='!';
-  } else if(shortSide!==null && shortSide>=1080){
-    viewerNote.classList.add('quality-full');
-    $('viewerNoteTitle').textContent='A 1080p-or-higher rendition was detected.';
-    $('viewerExplanation').textContent='';
-    $('viewerNoteIcon').textContent='✓';
-  } else if(shortSide!==null){
-    viewerNote.classList.add('quality-hd');
-    $('viewerNoteTitle').textContent='Viewers are getting an HD rendition.';
-    $('viewerExplanation').textContent='';
-    $('viewerNoteIcon').textContent='HD';
-  } else {
-    viewerNote.classList.add('quality-unknown');
-    $('viewerNoteTitle').textContent='What TikTok viewers are actually getting';
-    $('viewerExplanation').textContent='The resolution was not exposed, so the checker cannot determine the quality level.';
-    $('viewerNoteIcon').textContent='i';
+
+const format = {
+  bytes(value) {
+    if (!Number.isFinite(value) || value <= 0) return "Not exposed";
+    return value < 1048576 ? (value / 1024).toFixed(0) + " KB" : (value / 1048576).toFixed(2) + " MB";
+  },
+  fps(value) {
+    if (!Number.isFinite(value) || value <= 0) return "Not exposed";
+    return (Number.isInteger(value) ? value : value.toFixed(2)) + " fps";
+  },
+  bitrate(value) {
+    if (!Number.isFinite(value) || value <= 0) return "Not exposed";
+    return value >= 1e6 ? (value / 1e6).toFixed(2) + " Mbps" : (value / 1000).toFixed(0) + " Kbps";
+  },
+  duration(value) {
+    if (!Number.isFinite(value) || value <= 0) return "Not exposed";
+    const seconds = Math.round(value);
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    return minutes ? minutes + "m " + String(remainder).padStart(2, "0") + "s" : remainder + "s";
   }
-  const fps=fmt.rate(r.fps),vcodec=r.videoCodec||'Not exposed',br=fmt.bitrate(r.bitrate),size=fmt.bytes(r.size),dur=fmt.duration(r.duration);
-  $('headline').textContent=r.width&&r.height?`This media rendition is ${res} (${dims}).`:'Media was resolved, but resolution was not exposed in its MP4 header.';
-  $('subhead').textContent=`${fps} · ${vcodec} · ${br}. These measurements describe the resolved file, not a comparison with your original upload.`;
-  $('status').textContent=`Analysis complete · ${r.sourceLabel} · ${new Date().toLocaleTimeString()}`;
-  $('metrics').append(metric('Resolution',res,dims),metric('Frame rate',fps),metric('Video',vcodec),metric('Estimated bitrate',br,r.bitrateMethod||''),metric('File size',size),metric('Duration',dur),metric('Audio',r.audioCodec||'Not exposed',r.sampleRate?`${(r.sampleRate/1000).toFixed(1)} kHz`:''),metric('HDR / Dolby Vision',r.hdrDolbyVision||'Not exposed'));
+};
 
-
+function metric(label, value, detail) {
+  const card = document.createElement("div");
+  card.className = "metric";
+  const name = document.createElement("div");
+  name.className = "label";
+  name.textContent = label;
+  const result = document.createElement("div");
+  result.className = "value";
+  result.textContent = value;
+  card.append(name, result);
+  if (detail) {
+    const note = document.createElement("div");
+    note.className = "detail";
+    note.textContent = detail;
+    card.append(note);
+  }
+  return card;
 }
-function validTikTokUrl(s){try{const u=new URL(s);return u.protocol==='https:'&&/(^|\.)tiktok\.com$/i.test(u.hostname);}catch{return false;}}
-$('clearBtn').addEventListener('click',()=>{
-  if(checking)return;$('videoUrl').value='';$('videoUrl').focus();$('errorBox').hidden=true;$('reportPanel').hidden=true;$('progressPanel').hidden=true;$('metrics').replaceChildren();$('status').textContent='Link cleared. Paste another TikTok link.';$('headline').textContent='Ready to inspect a TikTok video.';$('subhead').textContent='Your report will show the technical properties of the resolved media file.';
-});
-$('checkBtn').addEventListener('click',async()=>{
-  if(checking)return;const url=$('videoUrl').value.trim();if(!validTikTokUrl(url)){error('Enter a valid HTTPS TikTok video URL, including a vt.tiktok.com or vm.tiktok.com share link.');return;}
-  checking=true;$('checkBtn').disabled=true;$('clearBtn').disabled=true;$('checkBtn').textContent='Please wait…';$('errorBox').hidden=true;$('reportPanel').hidden=true;$('metrics').replaceChildren();$('subhead').textContent='The checker is resolving the link and reading media metadata. No playback is started.';setProgress('resolve','Please wait…','Resolving the TikTok link and inspecting the video metadata on the server…');
-  try{const response=await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const r=await response.json();if(!response.ok||!r?.ok)throw new Error(r?.error||'Unknown server error');render(r.report);}catch(e){error(e.message||String(e));}finally{checking=false;$('checkBtn').disabled=false;$('clearBtn').disabled=false;$('checkBtn').textContent='Check video';}
+
+function showError(message) {
+  $("reportPanel").hidden = true;
+  $("progressPanel").hidden = true;
+  $("errorBox").hidden = false;
+  $("errorText").textContent = message;
+  $("status").textContent = "Check failed";
+  $("headline").textContent = "No verified report was produced.";
+  $("subhead").textContent = "A failed public lookup does not prove that the TikTok post is private or restricted.";
+  $("metrics").replaceChildren();
+}
+
+function showReport(report) {
+  $("reportPanel").hidden = false;
+  $("progressPanel").hidden = true;
+  $("errorBox").hidden = true;
+  $("metrics").replaceChildren();
+
+  const shortSide = report.width && report.height ? Math.min(report.width, report.height) : 0;
+  const resolution = shortSide ? shortSide + "p" : "Not exposed";
+  const dimensions = report.width && report.height ? report.width + " × " + report.height : "Not exposed";
+  const note = $("viewerNote");
+  note.classList.remove("quality-low", "quality-hd", "quality-full", "quality-unknown");
+
+  if (!shortSide) {
+    note.classList.add("quality-unknown");
+    $("viewerNoteTitle").textContent = "Resolution could not be verified.";
+    $("viewerExplanation").textContent = "TikTok did not expose enough MP4 metadata to classify this rendition.";
+    $("viewerNoteIcon").textContent = "i";
+  } else if (shortSide < 720) {
+    note.classList.add("quality-low");
+    $("viewerNoteTitle").textContent = "Below-HD rendition detected.";
+    $("viewerExplanation").textContent = "The inspected media has a short-side resolution below 720 pixels.";
+    $("viewerNoteIcon").textContent = "!";
+  } else if (shortSide >= 1080) {
+    note.classList.add("quality-full");
+    $("viewerNoteTitle").textContent = "1080p-or-higher rendition detected.";
+    $("viewerExplanation").textContent = "The inspected media has a short-side resolution of at least 1080 pixels.";
+    $("viewerNoteIcon").textContent = "✓";
+  } else {
+    note.classList.add("quality-hd");
+    $("viewerNoteTitle").textContent = "HD rendition detected.";
+    $("viewerExplanation").textContent = "The inspected media has a short-side resolution between 720 and 1079 pixels.";
+    $("viewerNoteIcon").textContent = "HD";
+  }
+
+  const fps = format.fps(report.fps);
+  const codec = report.videoCodec || "Not exposed";
+  const bitrate = format.bitrate(report.bitrate);
+  $("headline").textContent = shortSide
+    ? "TikTok exposed a " + resolution + " rendition (" + dimensions + ")."
+    : "The media was found, but its resolution was not exposed.";
+  $("subhead").textContent = fps + " · " + codec + " · Estimated bitrate: " + bitrate + ".";
+  $("status").textContent = "Analysis complete · " + report.sourceLabel + " · " + new Date().toLocaleTimeString();
+
+  $("metrics").append(
+    metric("Resolution", resolution, dimensions),
+    metric("Frame rate", fps),
+    metric("Video codec", codec),
+    metric("Estimated bitrate", bitrate, report.bitrateMethod || ""),
+    metric("File size", format.bytes(report.size)),
+    metric("Duration", format.duration(report.duration)),
+    metric("Audio", report.audioCodec || "Not exposed",
+      report.sampleRate ? (report.sampleRate / 1000).toFixed(1) + " kHz" : ""),
+    metric("HDR / Dolby Vision", report.hdrDolbyVision || "Not exposed")
+  );
+}
+
+function validTikTokUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      (url.hostname === "tiktok.com" || url.hostname.endsWith(".tiktok.com"));
+  } catch {
+    return false;
+  }
+}
+
+function setBusy(busy) {
+  checking = busy;
+  $("checkBtn").disabled = busy;
+  $("clearBtn").disabled = busy;
+  $("checkBtn").textContent = busy ? "Checking…" : "Check video";
+  $("progressPanel").hidden = !busy;
+  if (busy) {
+    $("status").textContent = "Checking TikTok playback metadata and MP4 headers…";
+    $("progressMessage").textContent = "Inspecting the media metadata. The full video is not played or downloaded.";
+  }
+}
+
+$("checkBtn").addEventListener("click", async () => {
+  if (checking) return;
+  const input = $("videoUrl").value.trim();
+  if (!validTikTokUrl(input)) {
+    showError("Enter an HTTPS TikTok link. Normal vt.tiktok.com and vm.tiktok.com share links are supported.");
+    return;
+  }
+
+  setBusy(true);
+  $("errorBox").hidden = true;
+  $("reportPanel").hidden = true;
+  $("metrics").replaceChildren();
+  $("headline").textContent = "Checking TikTok playback metadata…";
+  $("subhead").textContent = "No video playback or full-file download is started.";
+
+  try {
+    const response = await fetch("/api/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: input })
+    });
+    const result = await response.json();
+    if (!response.ok || !result || !result.ok) {
+      throw new Error(result && result.error ? result.error : "The checker could not complete the request.");
+    }
+    showReport(result.report);
+  } catch (error) {
+    showError(error.message || String(error));
+  } finally {
+    setBusy(false);
+  }
 });
 
-$('videoUrl').addEventListener('keydown',e=>{if(e.key==='Enter')$('checkBtn').click();});
+$("clearBtn").addEventListener("click", () => {
+  if (checking) return;
+  $("videoUrl").value = "";
+  $("errorBox").hidden = true;
+  $("reportPanel").hidden = true;
+  $("progressPanel").hidden = true;
+  $("metrics").replaceChildren();
+  $("headline").textContent = "Ready to inspect a TikTok video.";
+  $("subhead").textContent = "Paste a public TikTok link to inspect the rendition exposed by TikTok.";
+  $("status").textContent = "Link cleared. Paste another TikTok link.";
+  $("videoUrl").focus();
+});
+
+$("videoUrl").addEventListener("keydown", event => {
+  if (event.key === "Enter") $("checkBtn").click();
+});

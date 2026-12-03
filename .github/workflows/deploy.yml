@@ -1,4 +1,4 @@
-name: Deploy TikTok Quality Checker
+name: Build and Deploy TikTok Quality Checker
 
 on:
   push:
@@ -17,13 +17,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build-and-deploy:
+    name: Build and Deploy
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
         uses: actions/checkout@v4
 
-      - name: Validate Cloudflare credentials
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: tiktok-quality-checker-public
+        run: npm install --no-audit --no-fund
+
+      - name: Validate JavaScript
+        working-directory: tiktok-quality-checker-public
+        run: npm run check
+
+      - name: Verify Cloudflare credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

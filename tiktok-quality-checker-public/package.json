@@ -1,8 +1,10 @@
 {
-  "name": "tiktok-quality-checker-public",
-  "version": "1.0.0",
+  "name": "tiktok-quality-checker",
+  "version": "2.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "check": "node --check src/index.js && node --check public/app.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

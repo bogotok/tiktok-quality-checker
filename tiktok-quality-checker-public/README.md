@@ -1,39 +1,45 @@
-# TikTok Video Quality Checker — Public Website
+# TikTok Video Quality Checker
 
-This is the public website conversion of the v2.1.4 browser extension.
+A Cloudflare Worker and static website that inspects the MP4 rendition exposed by TikTok's public playback metadata.
 
-## What it does
-- Accepts public TikTok video URLs, including `vt.tiktok.com` and `vm.tiktok.com` links.
-- Resolves the media using TikWM on the server.
-- Inspects MP4 metadata using byte-range requests; it does not download or play the full video.
-- Reports resolution, frame rate, video codec, estimated bitrate, file size, duration, audio codec/sample rate, and HDR / Dolby Vision metadata when exposed.
-- Keeps the red / blue / green viewer-quality verdicts from v2.1.4.
+## What it reports
 
-## Deploy free with Cloudflare Workers
+- Video resolution and dimensions
+- Average frame rate from MP4 sample timing
+- Video and audio codec
+- Audio sample rate
+- Estimated bitrate, calculated from total file size and duration
+- File size and duration
+- HDR / Dolby Vision markers when present in the MP4 metadata
 
-1. Create a free Cloudflare account at https://dash.cloudflare.com/sign-up.
-2. Install Node.js on a computer, then extract this ZIP.
-3. Open a terminal in this folder and run:
+The checker resolves a TikTok link, requests small HTTP byte ranges from the media host, and parses the MP4 metadata. It does not play or intentionally download the full video.
 
-   ```bash
-   npm install
-   npx wrangler login
-   npm run deploy
-   ```
+## Important limitations
 
-4. Follow the Cloudflare login prompt. When deployment finishes, Wrangler prints your public `*.workers.dev` URL. Share that URL; visitors do not need an extension or account.
+TikTok can limit anonymous page and playback metadata access, and its page structure or CDN behavior can change. A public post may therefore be impossible to inspect from an unauthenticated Worker. A failed resolver request is not proof that the post is private or age-restricted.
 
-## Test locally
+The report describes the rendition discovered from public playback metadata. TikTok can serve different adaptive renditions depending on device, connection, region, and account. The bitrate is an estimate based on total file size and duration; it includes audio and container overhead and is not an exact video-track bitrate.
 
-```bash
+## Local development
+
+Requirements: Node.js 20 or newer.
+
+```sh
 npm install
+npm run check
 npm run dev
 ```
 
-Open the local URL Wrangler prints.
+## Deploy
 
-## Important notes
-- The report describes the rendition returned by TikWM, not a guarantee of the exact adaptive stream served to every TikTok viewer.
-- TikWM is a third-party dependency; availability, API behavior, and TikTok compatibility can change.
-- This public API has no user authentication. Before promoting it widely, consider adding Cloudflare rate limiting / Turnstile to reduce automated abuse.
-- Cloudflare may apply usage limits under its free plan. Check current Cloudflare plan limits before high-volume public use.
+Configure the GitHub repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. A push to `main` that changes this project or its deployment workflow runs the deployment workflow.
+
+Manual deployment:
+
+```sh
+npm install
+npm run check
+npm run deploy
+```
+
+The Worker serves the website and the `/api/health` and `/api/check` endpoints.
