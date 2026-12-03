@@ -48,7 +48,7 @@ function render(r){
   $('headline').textContent=r.width&&r.height?`This media rendition is ${res} (${dims}).`:'Media was resolved, but resolution was not exposed in its MP4 header.';
   $('subhead').textContent=`${fps} · ${vcodec} · ${br}. These measurements describe the resolved file, not a comparison with your original upload.`;
   $('status').textContent=`Analysis complete · ${r.sourceLabel} · ${new Date().toLocaleTimeString()}`;
-  $('metrics').append(metric('Resolution',res,dims),metric('Frame rate',fps),metric('Video',vcodec),metric('Bitrate',br,r.bitrateMethod||''),metric('File size',size),metric('Duration',dur),metric('Audio',r.audioCodec||'Not exposed',r.sampleRate?`${(r.sampleRate/1000).toFixed(1)} kHz`:''),metric('HDR / Dolby Vision',r.hdrDolbyVision||'Not exposed'));
+  $('metrics').append(metric('Resolution',res,dims),metric('Frame rate',fps),metric('Video',vcodec),metric('Estimated bitrate',br,r.bitrateMethod||''),metric('File size',size),metric('Duration',dur),metric('Audio',r.audioCodec||'Not exposed',r.sampleRate?`${(r.sampleRate/1000).toFixed(1)} kHz`:''),metric('HDR / Dolby Vision',r.hdrDolbyVision||'Not exposed'));
 
 
 }
